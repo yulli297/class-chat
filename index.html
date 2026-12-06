@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="우리 반 톡">
+  <meta name="format-detection" content="telephone=no">
+  <title>우리 반 톡</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="app-root" class="app-shell">
+
+    <!-- 1. 초기 로딩 화면 -->
+    <section id="view-loading" class="view view-center active">
+      <div class="spinner" aria-label="불러오는 중"></div>
+      <p class="muted-text mt-12">연결하는 중...</p>
+    </section>
+
+    <!-- 2. Firebase 미설정 안내 화면 -->
+    <section id="view-setup-guide" class="view view-scroll">
+      <div class="auth-container">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+          </svg>
+        </div>
+        <h1 class="auth-title">Firebase 연결이 필요해요</h1>
+        <p class="auth-desc">
+          아직 <code>firebase-config.js</code> 파일에 새 Firebase 프로젝트 정보가 입력되지 않았습니다.
+        </p>
+        <div class="guide-box">
+          <ol class="guide-steps">
+            <li>Firebase 콘솔에서 새 프로젝트를 만들고 <strong>웹 앱</strong>을 추가합니다.</li>
+            <li><strong>Authentication</strong>에서 <strong>익명 로그인</strong>을 사용 설정합니다.</li>
+            <li><strong>Realtime Database</strong>와 <strong>Storage</strong>를 생성하고, 제공된 보안 규칙을 붙여넣습니다.</li>
+            <li><code>firebase-config.js</code>에 설정값을 저장한 뒤 새로고침하세요.</li>
+          </ol>
+          <p class="guide-note">자세한 단계별 안내는 폴더 안의 <strong>SETUP_GUIDE.md</strong> 파일을 참고해 주세요.</p>
+        </div>
+        <button type="button" id="btn-open-demo" class="btn-primary w-full">예시 화면 미리보기</button>
+        <button type="button" class="btn-outline w-full mt-8" onclick="location.reload()">설정 완료 후 새로고침</button>
+      </div>
+    </section>
+
+    <!-- 3. 선생님 최초 1회 초기 설정 화면 -->
+    <section id="view-initial-setup" class="view view-scroll">
+      <div class="auth-container">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </div>
+        <h1 class="auth-title">우리 반 앱 시작하기</h1>
+        <p class="auth-desc">처음 한 번만 선생님 정보와 비밀번호를 설정해 주세요.</p>
+
+        <form id="form-initial-setup" class="auth-form" autocomplete="off">
+          <div class="field">
+            <label for="init-app-name">앱 이름</label>
+            <input id="init-app-name" type="text" maxlength="20" placeholder="예: 우리 반 톡" value="우리 반 톡" required>
+          </div>
+          <div class="field">
+            <label for="init-teacher-name">선생님 표시 이름</label>
+            <input id="init-teacher-name" type="text" maxlength="12" placeholder="예: 담임 선생님" value="선생님" required>
+          </div>
+          <div class="field">
+            <label for="init-teacher-pin">선생님 비밀번호 (6자리 이상)</label>
+            <input id="init-teacher-pin" type="password" minlength="6" maxlength="30" placeholder="선생님만 아는 비밀번호" required>
+          </div>
+          <div class="field">
+            <label for="init-teacher-pin-confirm">비밀번호 확인</label>
+            <input id="init-teacher-pin-confirm" type="password" minlength="6" maxlength="30" placeholder="한 번 더 입력" required>
+          </div>
+          <p id="init-error" class="form-error hidden"></p>
+          <button type="submit" id="btn-init-submit" class="btn-primary w-full">설정 완료하고 시작하기</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. 로그인 화면 -->
+    <section id="view-login" class="view view-scroll">
+      <div class="auth-container">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+          </svg>
+        </div>
+        <h1 id="login-app-title" class="auth-title">우리 반 톡</h1>
+        <p id="login-subtitle" class="auth-desc">선생님이 알려준 이름과 비밀번호를 입력해 주세요.</p>
+
+        <!-- 학생 로그인 폼 -->
+        <form id="form-student-login" class="auth-form" autocomplete="off">
+          <div class="field">
+            <label for="login-student-name">이름</label>
+            <input id="login-student-name" type="text" maxlength="12" placeholder="본인 이름 입력" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="login-student-pin">개인 비밀번호 (PIN)</label>
+            <input id="login-student-pin" type="password" inputmode="numeric" maxlength="12" placeholder="••••" autocomplete="off" required>
+          </div>
+          <p id="student-login-error" class="form-error hidden"></p>
+          <button type="submit" id="btn-student-login" class="btn-primary w-full">입장하기</button>
+          <p class="auth-hint">처음 로그인한 휴대폰에만 계정이 연결되며, 다른 기기에서는 접속할 수 없어요.</p>
+        </form>
+
+        <!-- 선생님 로그인 폼 -->
+        <form id="form-teacher-login" class="auth-form hidden" autocomplete="off">
+          <div class="field">
+            <label for="login-teacher-pin">선생님 비밀번호</label>
+            <input id="login-teacher-pin" type="password" maxlength="30" placeholder="선생님 비밀번호 입력" autocomplete="off" required>
+          </div>
+          <p id="teacher-login-error" class="form-error hidden"></p>
+          <button type="submit" id="btn-teacher-login" class="btn-primary w-full">선생님으로 입장</button>
+        </form>
+
+        <div class="auth-switch">
+          <button type="button" id="btn-toggle-login-mode" class="btn-text">선생님 로그인</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 메인 앱 화면 -->
+    <section id="view-app" class="view view-app">
+      <!-- 상단 앱바 -->
+      <header class="app-header">
+        <div class="header-left">
+          <button type="button" id="btn-dm-back" class="icon-btn hidden" aria-label="목록으로 돌아가기">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+          </button>
+          <h1 id="header-title" class="header-title">우리 반 톡</h1>
+        </div>
+        <div class="header-right">
+          <span id="header-user-badge" class="user-pill"></span>
+          <button type="button" id="btn-open-admin" class="icon-btn hidden" aria-label="학급 관리">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+          <button type="button" id="btn-logout" class="icon-btn" aria-label="로그아웃" title="로그아웃">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 상단 3개 탭 바 -->
+      <nav id="top-tabs" class="top-tabs" role="tablist" aria-label="주요 메뉴">
+        <button type="button" class="tab-btn active" data-tab="group" role="tab" aria-selected="true">
+          <span>전체 대화방</span>
+          <span id="badge-group" class="tab-dot hidden"></span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="notices" role="tab" aria-selected="false">
+          <span>공지방</span>
+          <span id="badge-notices" class="tab-dot hidden"></span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="dm" role="tab" aria-selected="false">
+          <span id="tab-dm-label">선생님 1:1</span>
+          <span id="badge-dm" class="tab-dot hidden"></span>
+        </button>
+      </nav>
+
+      <!-- 메인 콘텐츠 영역 -->
+      <main class="main-stage">
+
+        <!-- 탭 1: 전체 대화방 -->
+        <section id="panel-group" class="tab-panel active">
+          <div id="group-status-banner" class="status-banner hidden"></div>
+
+          <div id="group-messages-wrap" class="chat-scroll">
+            <div id="group-load-more-wrap" class="load-more-wrap hidden">
+              <button type="button" id="btn-group-load-more" class="btn-subtle">이전 대화 더 보기</button>
+            </div>
+            <div id="group-messages" class="messages-list"></div>
+          </div>
+
+          <div id="group-reply-bar" class="reply-bar hidden">
+            <div class="reply-bar-body">
+              <span id="group-reply-target" class="reply-bar-target"></span>
+              <span id="group-reply-preview" class="reply-bar-preview"></span>
+            </div>
+            <button type="button" id="btn-group-reply-cancel" class="icon-btn-sm" aria-label="답장 취소">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <div id="group-sticker-drawer" class="sticker-drawer hidden"></div>
+
+          <div id="group-composer-area" class="composer-area">
+            <div id="group-locked-bar" class="locked-bar hidden">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              <span id="group-locked-text">지금은 채팅 이용 시간이 아니에요.</span>
+            </div>
+
+            <form id="form-group-send" class="composer-pill">
+              <button type="button" id="btn-group-sticker" class="composer-icon-btn" aria-label="우리 반 이모티콘">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+                  <line x1="9" y1="9" x2="9.01" y2="9"/>
+                  <line x1="15" y1="9" x2="15.01" y2="9"/>
+                </svg>
+              </button>
+              <textarea id="input-group-msg" class="composer-input" rows="1" maxlength="300" placeholder="메시지 보내기..."></textarea>
+              <span id="group-cooldown-badge" class="cooldown-pill hidden"></span>
+              <button type="submit" id="btn-group-send" class="composer-send-btn hidden">보내기</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- 탭 2: 공지방 -->
+        <section id="panel-notices" class="tab-panel">
+          <div id="notices-teacher-bar" class="notices-toolbar hidden">
+            <span class="toolbar-caption">항상 열람 가능 · 댓글 없음</span>
+            <button type="button" id="btn-open-notice-compose" class="btn-primary-sm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              <span>새 공지</span>
+            </button>
+          </div>
+          <div id="notices-scroll" class="notices-scroll">
+            <div id="notices-list" class="notices-list"></div>
+          </div>
+        </section>
+
+        <!-- 탭 3: 선생님 1:1 대화방 -->
+        <section id="panel-dm" class="tab-panel">
+          <!-- 교사 전용: 학생 1:1 목록 -->
+          <div id="dm-inbox-view" class="dm-inbox-view hidden">
+            <div class="inbox-search-wrap">
+              <div class="inbox-search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                <input id="input-dm-search" type="text" placeholder="학생 이름 검색" autocomplete="off">
+              </div>
+            </div>
+            <div id="dm-inbox-list" class="dm-inbox-list"></div>
+          </div>
+
+          <!-- 1:1 채팅방 (학생은 바로 표시, 교사는 학생 선택 시 표시) -->
+          <div id="dm-room-view" class="dm-room-view">
+            <div id="dm-status-banner" class="status-banner hidden"></div>
+
+            <div id="dm-messages-wrap" class="chat-scroll">
+              <div id="dm-load-more-wrap" class="load-more-wrap hidden">
+                <button type="button" id="btn-dm-load-more" class="btn-subtle">이전 대화 더 보기</button>
+              </div>
+              <div id="dm-messages" class="messages-list"></div>
+            </div>
+
+            <div id="dm-reply-bar" class="reply-bar hidden">
+              <div class="reply-bar-body">
+                <span id="dm-reply-target" class="reply-bar-target"></span>
+                <span id="dm-reply-preview" class="reply-bar-preview"></span>
+              </div>
+              <button type="button" id="btn-dm-reply-cancel" class="icon-btn-sm" aria-label="답장 취소">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
+
+            <div id="dm-sticker-drawer" class="sticker-drawer hidden"></div>
+
+            <div id="dm-composer-area" class="composer-area">
+              <div id="dm-locked-bar" class="locked-bar hidden">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                <span id="dm-locked-text">지금은 1:1 메시지 이용 시간이 아니에요.</span>
+              </div>
+
+              <form id="form-dm-send" class="composer-pill">
+                <button type="button" id="btn-dm-sticker" class="composer-icon-btn" aria-label="우리 반 이모티콘">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+                    <line x1="9" y1="9" x2="9.01" y2="9"/>
+                    <line x1="15" y1="9" x2="15.01" y2="9"/>
+                  </svg>
+                </button>
+                <textarea id="input-dm-msg" class="composer-input" rows="1" maxlength="500" placeholder="선생님께 메시지 보내기..."></textarea>
+                <button type="submit" id="btn-dm-send" class="composer-send-btn hidden">보내기</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </section>
+  </div>
+
+  <!-- 바텀시트: 메시지 액션 (답장/복사/삭제/뮤트) -->
+  <div id="msg-action-sheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div id="msg-action-preview" class="sheet-preview"></div>
+      <div id="msg-action-buttons" class="sheet-actions"></div>
+      <button type="button" class="sheet-cancel" data-close="msg-action-sheet">닫기</button>
+    </div>
+  </div>
+
+  <!-- 바텀시트: 공지 확인 명단 (선생님 전용) -->
+  <div id="notice-checks-sheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 id="checks-sheet-title" class="sheet-title">공지 확인 현황</h2>
+        <button type="button" class="icon-btn-sm" data-close="notice-checks-sheet" aria-label="닫기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="checks-sheet-body" class="sheet-scroll"></div>
+    </div>
+  </div>
+
+  <!-- 풀스크린 모달: 새 공지 작성 (선생님 전용) -->
+  <div id="notice-compose-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-shell">
+      <header class="modal-header">
+        <button type="button" class="btn-text-dark" data-close="notice-compose-modal">취소</button>
+        <h2 class="modal-title">새 공지 작성</h2>
+        <button type="button" id="btn-notice-publish" class="btn-text-blue">등록</button>
+      </header>
+      <div class="modal-body">
+        <div class="field">
+          <label for="notice-title-input">제목</label>
+          <input id="notice-title-input" type="text" maxlength="80" placeholder="공지 제목을 입력하세요">
+        </div>
+        <div class="field">
+          <label for="notice-content-input">내용</label>
+          <textarea id="notice-content-input" class="textarea-tall" rows="6" maxlength="3000" placeholder="학생들에게 전달할 내용을 입력하세요"></textarea>
+        </div>
+
+        <label class="switch-row">
+          <span>상단에 고정하기</span>
+          <input id="notice-pin-toggle" type="checkbox" class="toggle-input">
+          <span class="toggle-track"></span>
+        </label>
+
+        <div class="divider"></div>
+
+        <!-- 사진 첨부 -->
+        <div class="attach-section">
+          <div class="attach-head">
+            <span class="attach-label">사진 첨부 (최대 5장)</span>
+            <label class="btn-outline-sm">
+              사진 선택
+              <input id="notice-image-input" type="file" accept="image/*" multiple hidden>
+            </label>
+          </div>
+          <div id="notice-image-previews" class="preview-grid"></div>
+        </div>
+
+        <!-- PDF 첨부 -->
+        <div class="attach-section">
+          <div class="attach-head">
+            <span class="attach-label">PDF 파일 첨부 (최대 15MB)</span>
+            <label class="btn-outline-sm">
+              PDF 선택
+              <input id="notice-pdf-input" type="file" accept="application/pdf,.pdf" multiple hidden>
+            </label>
+          </div>
+          <div id="notice-pdf-previews" class="file-preview-list"></div>
+        </div>
+
+        <!-- 링크 첨부 -->
+        <div class="attach-section">
+          <div class="attach-head">
+            <span class="attach-label">링크 첨부</span>
+          </div>
+          <div class="link-add-row">
+            <input id="notice-link-title" type="text" maxlength="40" placeholder="링크 이름 (예: 준비물 안내)">
+            <input id="notice-link-url" type="url" placeholder="https://...">
+            <button type="button" id="btn-add-notice-link" class="btn-outline-sm">추가</button>
+          </div>
+          <div id="notice-link-previews" class="file-preview-list"></div>
+        </div>
+
+        <div id="notice-upload-progress" class="upload-progress hidden">
+          <div class="spinner-sm"></div>
+          <span id="notice-upload-text">첨부파일을 올리는 중...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 풀스크린 모달: 선생님 학급 관리 -->
+  <div id="admin-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-shell">
+      <header class="modal-header">
+        <button type="button" class="btn-text-dark" data-close="admin-modal">닫기</button>
+        <h2 class="modal-title">학급 관리</h2>
+        <span style="width: 36px;"></span>
+      </header>
+
+      <nav class="admin-subtabs" role="tablist">
+        <button type="button" class="subtab-btn active" data-subtab="students">학생</button>
+        <button type="button" class="subtab-btn" data-subtab="settings">시간·설정</button>
+        <button type="button" class="subtab-btn" data-subtab="profanity">욕설 차단</button>
+        <button type="button" class="subtab-btn" data-subtab="stickers">이모티콘</button>
+      </nav>
+
+      <div class="modal-body admin-body">
+        <!-- 서브탭 1: 학생 관리 -->
+        <div id="admin-tab-students" class="admin-panel active">
+          <div class="admin-card">
+            <h3 class="card-title">학생 추가</h3>
+            <div class="inline-form">
+              <input id="admin-new-student-name" type="text" maxlength="12" placeholder="이름">
+              <input id="admin-new-student-pin" type="text" inputmode="numeric" maxlength="8" placeholder="PIN (비우면 자동)">
+              <button type="button" id="btn-add-student" class="btn-primary-sm">추가</button>
+            </div>
+            <details class="bulk-details">
+              <summary>여러 명 한꺼번에 등록하기 (24명 일괄 발급)</summary>
+              <p class="help-text">한 줄에 한 명씩 이름을 입력하면 4자리 PIN이 자동으로 만들어집니다.</p>
+              <textarea id="admin-bulk-names" rows="5" placeholder="김민수&#10;이서연&#10;박지훈"></textarea>
+              <button type="button" id="btn-bulk-add-students" class="btn-primary w-full mt-8">일괄 등록하기</button>
+            </details>
+          </div>
+
+          <div class="section-row">
+            <h3 class="section-label">등록된 학생 (<span id="admin-student-count">0</span>명)</h3>
+            <button type="button" id="btn-copy-student-pins" class="btn-outline-sm">이름·PIN 명단 복사</button>
+          </div>
+          <div id="admin-student-list" class="admin-list"></div>
+        </div>
+
+        <!-- 서브탭 2: 채팅 시간·설정 -->
+        <div id="admin-tab-settings" class="admin-panel">
+          <div class="admin-card">
+            <h3 class="card-title">전체 대화방 잠금</h3>
+            <label class="switch-row">
+              <div>
+                <div class="row-title">지금 바로 채팅 잠그기</div>
+                <div class="row-desc">수업 시간 등에 켜두면 학생들은 읽기만 가능해요</div>
+              </div>
+              <input id="set-manual-lock" type="checkbox" class="toggle-input">
+              <span class="toggle-track"></span>
+            </label>
+
+            <div class="divider"></div>
+
+            <label class="switch-row">
+              <div>
+                <div class="row-title">자동 이용 시간 제한</div>
+                <div class="row-desc">지정한 시간 외에는 전체 대화방이 자동으로 잠겨요</div>
+              </div>
+              <input id="set-schedule-enabled" type="checkbox" class="toggle-input">
+              <span class="toggle-track"></span>
+            </label>
+
+            <div class="time-range-row">
+              <div class="field">
+                <label for="set-allow-start">시작 시간</label>
+                <input id="set-allow-start" type="time" value="08:00">
+              </div>
+              <span class="time-tilde">~</span>
+              <div class="field">
+                <label for="set-allow-end">종료 시간</label>
+                <input id="set-allow-end" type="time" value="21:00">
+              </div>
+            </div>
+
+            <label class="switch-row mt-8">
+              <div>
+                <div class="row-title">주말(토·일) 전체 대화방 잠그기</div>
+                <div class="row-desc">주말에는 공지 확인만 가능하도록 막아요</div>
+              </div>
+              <input id="set-lock-weekends" type="checkbox" class="toggle-input">
+              <span class="toggle-track"></span>
+            </label>
+
+            <label class="switch-row mt-8">
+              <div>
+                <div class="row-title">야간에는 1:1 대화방도 함께 잠그기</div>
+                <div class="row-desc">끄면 야간에도 학생이 1:1 메시지를 남길 수 있어요</div>
+              </div>
+              <input id="set-lock-dm-night" type="checkbox" class="toggle-input">
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+
+          <div class="admin-card">
+            <h3 class="card-title">기본 정보</h3>
+            <div class="field">
+              <label for="set-app-name">앱 이름</label>
+              <input id="set-app-name" type="text" maxlength="20" placeholder="우리 반 톡">
+            </div>
+            <div class="field">
+              <label for="set-teacher-name">선생님 표시 이름</label>
+              <input id="set-teacher-name" type="text" maxlength="12" placeholder="선생님">
+            </div>
+            <button type="button" id="btn-save-settings" class="btn-primary w-full">설정 저장하기</button>
+          </div>
+
+          <div class="admin-card">
+            <h3 class="card-title">선생님 비밀번호 변경</h3>
+            <div class="field">
+              <label for="set-new-teacher-pin">새 비밀번호 (6자리 이상)</label>
+              <input id="set-new-teacher-pin" type="password" minlength="6" maxlength="30" placeholder="새 비밀번호 입력">
+            </div>
+            <button type="button" id="btn-change-teacher-pin" class="btn-outline w-full">비밀번호 변경</button>
+          </div>
+        </div>
+
+        <!-- 서브탭 3: 욕설 차단 -->
+        <div id="admin-tab-profanity" class="admin-panel">
+          <div class="admin-card">
+            <label class="switch-row">
+              <div>
+                <div class="row-title">자동 욕설·비속어 차단</div>
+                <div class="row-desc">띄어쓰기·특수문자·초성 우회 표현까지 자동으로 막아요</div>
+              </div>
+              <input id="set-profanity-enabled" type="checkbox" class="toggle-input" checked>
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+
+          <div class="admin-card">
+            <h3 class="card-title">우리 반 추가 금칙어</h3>
+            <p class="help-text">기본 욕설 외에 추가로 막고 싶은 신조어나 놀림 말을 등록하세요.</p>
+            <div class="inline-form">
+              <input id="input-custom-badword" type="text" maxlength="20" placeholder="차단할 단어 입력">
+              <button type="button" id="btn-add-badword" class="btn-primary-sm">추가</button>
+            </div>
+            <div id="custom-badword-chips" class="chip-list mt-12"></div>
+          </div>
+
+          <div class="admin-card">
+            <h3 class="card-title">예외 허용 단어</h3>
+            <p class="help-text">정상 단어인데 실수로 막히는 말이 있으면 여기에 추가하세요.</p>
+            <div class="inline-form">
+              <input id="input-custom-allowword" type="text" maxlength="20" placeholder="허용할 단어 입력">
+              <button type="button" id="btn-add-allowword" class="btn-outline-sm">추가</button>
+            </div>
+            <div id="custom-allowword-chips" class="chip-list mt-12"></div>
+          </div>
+
+          <div class="section-row">
+            <h3 class="section-label">최근 차단 기록</h3>
+            <button type="button" id="btn-clear-filter-logs" class="btn-text-danger">기록 비우기</button>
+          </div>
+          <div id="admin-filter-logs" class="admin-list"></div>
+        </div>
+
+        <!-- 서브탭 4: 우리 반 이모티콘 -->
+        <div id="admin-tab-stickers" class="admin-panel">
+          <div class="admin-card">
+            <h3 class="card-title">우리 반 이모티콘 등록</h3>
+            <p class="help-text">학생들과 만든 그림을 올리면 자동으로 가벼운 스티커 크기(160×160)로 줄여 저장해요.</p>
+            <div class="field">
+              <label for="input-sticker-label">이모티콘 이름</label>
+              <input id="input-sticker-label" type="text" maxlength="16" placeholder="예: 최고야, 화이팅, 안녕">
+            </div>
+            <label class="file-drop-btn">
+              <span>그림 파일 선택 (PNG, JPG, WebP)</span>
+              <input id="input-sticker-file" type="file" accept="image/*" hidden>
+            </label>
+            <div id="sticker-upload-preview" class="sticker-preview-box hidden">
+              <img id="sticker-preview-img" alt="미리보기">
+              <button type="button" id="btn-save-sticker" class="btn-primary-sm">이모티콘 등록</button>
+            </div>
+          </div>
+
+          <h3 class="section-label">등록된 이모티콘 (<span id="admin-sticker-count">0</span>개)</h3>
+          <div id="admin-sticker-grid" class="admin-sticker-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 이미지 라이트박스 -->
+  <div id="image-lightbox" class="lightbox hidden" role="dialog" aria-modal="true">
+    <button type="button" id="btn-close-lightbox" class="lightbox-close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+    <img id="lightbox-img" alt="확대 이미지">
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
