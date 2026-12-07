@@ -33,12 +33,23 @@
   <div class="bar"></div>
 </div>
 <script>
-setTimeout(function(){
-  var el=document.getElementById('talkLoading');
-  if(!el) return;
-  el.classList.add('hide');
-  setTimeout(function(){ el.remove(); },300);
-},1000);
+/* 최소 1초 보여 준 뒤, 앱이 '연결하는 중' 화면을 벗어나면 사라짐 (최대 15초) */
+(function(){
+  var start=Date.now();
+  function done(){
+    var el=document.getElementById('talkLoading');
+    if(!el) return;
+    el.classList.add('hide');
+    setTimeout(function(){ el.remove(); },300);
+  }
+  function check(){
+    var v=document.getElementById('view-loading');
+    var stillLoading=v && v.classList.contains('active');
+    if(!stillLoading || Date.now()-start>15000) done();
+    else setTimeout(check,100);
+  }
+  setTimeout(check,1000);
+})();
 </script>
   <div id="app-root" class="app-shell">
 
