@@ -17,6 +17,29 @@
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
+<!-- 우리 반 톡 로딩 화면 (body 시작 바로 다음에 붙이기) -->
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+#talkLoading{position:fixed;inset:0;z-index:9999;background:#FFFDF8;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Jua',sans-serif;color:#F07B1E;transition:opacity .25s ease}
+#talkLoading.hide{opacity:0;pointer-events:none}
+#talkLoading .t{font-size:40px;letter-spacing:-0.5px}
+#talkLoading .t span{display:inline-block;opacity:0;transform:translateY(14px);animation:tlUp .35s cubic-bezier(.2,.8,.2,1) forwards}
+#talkLoading .bar{height:3px;width:0;background:#F07B1E;border-radius:2px;margin-top:16px;animation:tlBar .55s .3s ease-out forwards}
+@keyframes tlUp{to{opacity:1;transform:none}}
+@keyframes tlBar{to{width:110px}}
+</style>
+<div id="talkLoading">
+  <div class="t"><span>우</span><span style="animation-delay:.07s">리</span><span style="animation-delay:.14s">&nbsp;</span><span style="animation-delay:.21s">반</span><span style="animation-delay:.28s">&nbsp;</span><span style="animation-delay:.35s">톡</span></div>
+  <div class="bar"></div>
+</div>
+<script>
+setTimeout(function(){
+  var el=document.getElementById('talkLoading');
+  if(!el) return;
+  el.classList.add('hide');
+  setTimeout(function(){ el.remove(); },300);
+},1000);
+</script>
   <div id="app-root" class="app-shell">
 
     <!-- 1. 초기 로딩 화면 -->
