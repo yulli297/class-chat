@@ -50,6 +50,7 @@
     "groupMessages": {
       ".indexOn": ["createdAt"],
       ".read": "auth != null && ((root.child('teacherSecret/pinHash').exists() && root.child('admins').child(auth.uid).child('pinHash').val() === root.child('teacherSecret/pinHash').val()) || (root.child('sessions').child(auth.uid).child('studentId').exists() && root.child('students').child(root.child('sessions').child(auth.uid).child('studentId').val()).child('boundUid').val() === auth.uid))",
+      ".write": "auth != null && root.child('teacherSecret/pinHash').exists() && root.child('admins').child(auth.uid).child('pinHash').val() === root.child('teacherSecret/pinHash').val()",
       "$msgId": {
         ".write": "auth != null && ((root.child('teacherSecret/pinHash').exists() && root.child('admins').child(auth.uid).child('pinHash').val() === root.child('teacherSecret/pinHash').val()) || (!data.exists() && newData.exists() && root.child('sessions').child(auth.uid).child('studentId').exists() && root.child('students').child(root.child('sessions').child(auth.uid).child('studentId').val()).child('boundUid').val() === auth.uid && newData.child('senderRole').val() === 'student' && newData.child('senderId').val() === root.child('sessions').child(auth.uid).child('studentId').val() && root.child('students').child(root.child('sessions').child(auth.uid).child('studentId').val()).child('muted').val() !== true && root.child('settings/manualLock').val() !== true && (!root.child('students').child(root.child('sessions').child(auth.uid).child('studentId').val()).child('lastGroupSentAt').exists() || now >= root.child('students').child(root.child('sessions').child(auth.uid).child('studentId').val()).child('lastGroupSentAt').val() + 9500) && newData.child('text').isString() && newData.child('text').val().length <= 300))"
       }
@@ -59,6 +60,7 @@
         "messages": {
           ".indexOn": ["createdAt"],
           ".read": "auth != null && ((root.child('teacherSecret/pinHash').exists() && root.child('admins').child(auth.uid).child('pinHash').val() === root.child('teacherSecret/pinHash').val()) || root.child('students').child($studentId).child('boundUid').val() === auth.uid)",
+          ".write": "auth != null && root.child('teacherSecret/pinHash').exists() && root.child('admins').child(auth.uid).child('pinHash').val() === root.child('teacherSecret/pinHash').val()",
           "$msgId": {
             ".write": "auth != null && ((root.child('teacherSecret/pinHash').exists() && root.child('admins').child(auth.uid).child('pinHash').val() === root.child('teacherSecret/pinHash').val()) || (!data.exists() && newData.exists() && root.child('students').child($studentId).child('boundUid').val() === auth.uid && newData.child('senderRole').val() === 'student' && newData.child('senderId').val() === $studentId && newData.child('text').isString() && newData.child('text').val().length <= 500))"
           }
