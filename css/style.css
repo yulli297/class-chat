@@ -813,21 +813,76 @@ button {
   text-overflow: ellipsis;
 }
 
-/* 커스텀 이모티콘 서랍 */
+/* 커스텀 이모티콘 서랍 (세트 탭 + 4×3 격자) */
 .sticker-drawer {
   border-top: 1px solid var(--border);
   background: #fafafa;
-  max-height: 210px;
-  overflow-y: auto;
-  padding: 12px;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
+  max-height: 300px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.sticker-set-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+.sticker-set-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sticker-set-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
+.sticker-set-tab img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: contain;
+  background: var(--surface);
+}
+
+.sticker-set-tab.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: #ffffff;
+}
+
+.sticker-set-tab.active img {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.sticker-drawer-grid {
+  overflow-y: auto;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
 .sticker-drawer-empty {
-  grid-column: 1 / -1;
   text-align: center;
   padding: 28px 12px;
   font-size: 13px;
@@ -838,7 +893,8 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 3px;
   padding: 6px;
   border-radius: 12px;
   background: var(--bg);
@@ -850,8 +906,8 @@ button {
 }
 
 .sticker-btn img {
-  width: 56px;
-  height: 56px;
+  width: 54px;
+  height: 54px;
   object-fit: contain;
 }
 
@@ -862,6 +918,64 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 교사 전용 채팅 상단 바 & 위험 버튼 */
+.chat-teacher-bar {
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+  background: #fffafa;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-danger-outline {
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: #fff5f5;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+}
+
+.btn-danger-outline:active {
+  background: #fee2e2;
+}
+
+.btn-danger-outline-sm {
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid #fecaca;
+  background: #fff5f5;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.btn-danger-outline-sm:active {
+  background: #fee2e2;
+}
+
+.danger-card {
+  border-color: #fecaca;
+  background: #fffafa;
+}
+
+.danger-title {
+  color: var(--danger);
 }
 
 /* 하단 인스타 DM 알약 입력창 */
@@ -1982,6 +2096,219 @@ button {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+}
+
+/* 4×3 이모티콘 세트 관리 UI */
+.sticker-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.sticker-mode-btn {
+  height: 34px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sticker-mode-btn.active {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.sticker-mode-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sheet-options-box {
+  background: #fafafa;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.inset-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.sheet-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.sheet-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheet-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.sheet-cell-btn {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #f1f5f9 25%, transparent 25%),
+    linear-gradient(-45deg, #f1f5f9 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #f1f5f9 75%),
+    linear-gradient(-45deg, transparent 75%, #f1f5f9 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.sheet-cell-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sheet-cell-btn.excluded {
+  border-color: var(--border-strong);
+  opacity: 0.35;
+}
+
+.sheet-cell-badge {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sheet-cell-btn.excluded .sheet-cell-badge {
+  background: var(--text-muted);
+}
+
+.admin-sticker-sets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-sticker-set-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-sticker-set-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-sticker-set-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-sticker-set-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--surface);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.admin-sticker-set-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.admin-sticker-mini {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #fafafa;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-sticker-mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.admin-sticker-mini-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .admin-sticker-card {
