@@ -379,6 +379,24 @@ export async function deleteGroupMessage(msgId) {
   await remove(ref(db, `groupMessages/${msgId}`));
 }
 
+export async function clearGroupMessages() {
+  const snap = await get(ref(db, 'groupMessages'));
+  if (!snap.exists()) return 0;
+  const keys = Object.keys(snap.val() || {});
+  if (keys.length === 0) return 0;
+
+  // database.rules.json의 $msgId 단위 쓰기 권한과 100% 호환되도록 분할 삭제
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < keys.length; i += CHUNK_SIZE) {
+    const batch = {};
+    for (const key of keys.slice(i, i + CHUNK_SIZE)) {
+      batch[key] = null;
+    }
+    await update(ref(db, 'groupMessages'), batch);
+  }
+  return keys.length;
+}
+
 /* ==========================================================================
    1:1 대화방 (학생 ↔ 선생님)
    ========================================================================== */
@@ -442,6 +460,43 @@ export async function markDmRead(studentId, role) {
 
 export async function deleteDmMessage(studentId, msgId) {
   await remove(ref(db, `dm/${studentId}/messages/${msgId}`));
+}
+
+export async function clearStudentDmMessages(studentId) {
+  if (!studentId) return 0;
+  const snap = await get(ref(db, `dm/${studentId}/messages`));
+  let deleted = 0;
+  if (snap.exists()) {
+    const keys = Object.keys(snap.val() || {});
+    const CHUNK_SIZE = 200;
+    for (let i = 0; i < keys.length; i += CHUNK_SIZE) {
+      const batch = {};
+      for (const key of keys.slice(i, i + CHUNK_SIZE)) {
+        batch[key] = null;
+      }
+      await update(ref(db, `dm/${studentId}/messages`), batch);
+    }
+    deleted = keys.length;
+  }
+  await remove(ref(db, `dmMeta/${studentId}`)).catch(() => {});
+  return deleted;
+}
+
+export async function clearAllDmMessages(knownStudentIds = []) {
+  const idSet = new Set(knownStudentIds.filter(Boolean));
+  try {
+    const metaSnap = await get(ref(db, 'dmMeta'));
+    if (metaSnap.exists()) {
+      Object.keys(metaSnap.val() || {}).forEach((id) => idSet.add(id));
+    }
+  } catch {
+    // 무시
+  }
+  let totalDeleted = 0;
+  for (const sid of idSet) {
+    totalDeleted += await clearStudentDmMessages(sid);
+  }
+  return totalDeleted;
 }
 
 /* ==========================================================================
@@ -548,7 +603,12 @@ export function subscribeStickers(callback) {
       map[child.key] = item;
       list.push(item);
     });
-    list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    list.sort((a, b) => {
+      const ta = a.createdAt || 0;
+      const tb = b.createdAt || 0;
+      if (ta !== tb) return ta - tb;
+      return (a.setOrder ?? 0) - (b.setOrder ?? 0);
+    });
     callback(list, map);
   });
 }
@@ -562,8 +622,41 @@ export async function addSticker({ label, dataUrl }) {
   });
 }
 
+export async function addStickerSet({ setName, items }) {
+  const cleanSetName = String(setName || '').trim() || '이모티콘 세트';
+  const setId = `set_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const batch = {};
+  const baseRef = ref(db, 'stickers');
+
+  items.forEach((item, idx) => {
+    const key = push(baseRef).key;
+    batch[key] = {
+      label: String(item.label || `${cleanSetName} ${idx + 1}`).trim(),
+      dataUrl: item.dataUrl,
+      setId,
+      setName: cleanSetName,
+      setOrder: idx,
+      createdAt: serverTimestamp()
+    };
+  });
+
+  if (Object.keys(batch).length > 0) {
+    await update(baseRef, batch);
+  }
+  return setId;
+}
+
 export async function deleteSticker(stickerId) {
   await remove(ref(db, `stickers/${stickerId}`));
+}
+
+export async function deleteStickerSet(stickerIds = []) {
+  if (!stickerIds.length) return;
+  const batch = {};
+  stickerIds.forEach((id) => {
+    batch[id] = null;
+  });
+  await update(ref(db, 'stickers'), batch);
 }
 
 /* ==========================================================================
@@ -775,4 +868,196 @@ export function compressStickerToDataUrl(file, size = 160) {
     };
     img.src = objectUrl;
   });
+}
+
+/**
+ * 4×3 격자 이모티콘 한 장을 12개의 개별 스티커(160×160)로 자동 분할
+ * - 가장자리부터 이어진 흰 배경만 선택적으로 투명화 (캐릭터 눈·치아 등 내부 흰색 유지)
+ * - 각 칸의 실제 그림 영역을 자동 감지해 여백을 다듬고 중앙 정렬
+ */
+export function sliceStickerSheetToDataUrls(
+  file,
+  { cols = 4, rows = 3, size = 160, removeWhiteBg = true, insetRatio = 0.02 } = {}
+) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      try {
+        const cellW = img.width / cols;
+        const cellH = img.height / rows;
+        const inset = Math.max(0, Math.min(0.2, Number(insetRatio) || 0));
+        const results = [];
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const sx = c * cellW + cellW * inset;
+            const sy = r * cellH + cellH * inset;
+            const sw = Math.max(1, cellW * (1 - inset * 2));
+            const sh = Math.max(1, cellH * (1 - inset * 2));
+
+            // 작업용 캔버스 (속도와 품질 균형을 위해 최대 320px)
+            const workMax = 320;
+            const workScale = Math.min(1, workMax / Math.max(sw, sh));
+            const ww = Math.max(1, Math.round(sw * workScale));
+            const wh = Math.max(1, Math.round(sh * workScale));
+
+            const workCanvas = document.createElement('canvas');
+            workCanvas.width = ww;
+            workCanvas.height = wh;
+            const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+            wctx.clearRect(0, 0, ww, wh);
+            wctx.drawImage(img, sx, sy, sw, sh, 0, 0, ww, wh);
+
+            const imgData = wctx.getImageData(0, 0, ww, wh);
+            const data = imgData.data;
+
+            if (removeWhiteBg) {
+              removeConnectedWhiteBackground(data, ww, wh);
+              wctx.putImageData(imgData, 0, 0);
+            }
+
+            // 그림이 있는 실제 영역(바운딩 박스) 계산
+            let minX = ww;
+            let minY = wh;
+            let maxX = -1;
+            let maxY = -1;
+            let nonEmptyCount = 0;
+
+            for (let y = 0; y < wh; y++) {
+              for (let x = 0; x < ww; x++) {
+                const idx = (y * ww + x) * 4;
+                const a = data[idx + 3];
+                if (a > 24) {
+                  // 흰 배경 제거 OFF 상태에서도 순백색 여백만 있는 빈 칸 판단에 영향 없게 처리
+                  const isNearWhite = data[idx] > 246 && data[idx + 1] > 246 && data[idx + 2] > 246;
+                  if (removeWhiteBg || !isNearWhite) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                    nonEmptyCount++;
+                  }
+                }
+              }
+            }
+
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = size;
+            outCanvas.height = size;
+            const octx = outCanvas.getContext('2d');
+            octx.clearRect(0, 0, size, size);
+
+            const isEmpty = nonEmptyCount < Math.max(16, ww * wh * 0.002);
+            if (!isEmpty && maxX >= minX && maxY >= minY) {
+              const cropW = maxX - minX + 1;
+              const cropH = maxY - minY + 1;
+              const pad = Math.round(size * 0.05);
+              const avail = size - pad * 2;
+              const fitRatio = Math.min(avail / cropW, avail / cropH);
+              const drawW = Math.max(1, Math.round(cropW * fitRatio));
+              const drawH = Math.max(1, Math.round(cropH * fitRatio));
+              const dx = Math.round((size - drawW) / 2);
+              const dy = Math.round((size - drawH) / 2);
+              octx.drawImage(workCanvas, minX, minY, cropW, cropH, dx, dy, drawW, drawH);
+            } else {
+              // 빈 칸이라도 미리보기용 원본 비율 그대로 축소
+              const fitRatio = Math.min(size / ww, size / wh);
+              const drawW = Math.round(ww * fitRatio);
+              const drawH = Math.round(wh * fitRatio);
+              octx.drawImage(workCanvas, 0, 0, ww, wh, Math.round((size - drawW) / 2), Math.round((size - drawH) / 2), drawW, drawH);
+            }
+
+            let dataUrl = outCanvas.toDataURL('image/webp', 0.8);
+            if (!dataUrl.startsWith('data:image/webp')) {
+              dataUrl = outCanvas.toDataURL('image/png');
+            }
+
+            results.push({
+              index: r * cols + c,
+              dataUrl,
+              isEmpty
+            });
+          }
+        }
+        resolve(results);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('4×3 이모티콘 이미지를 읽을 수 없습니다.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function removeConnectedWhiteBackground(data, w, h) {
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const removed = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const isBgLike = (p) => {
+    const i = p * 4;
+    const a = data[i + 3];
+    if (a < 18) return true;
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    // 밝고 채도가 낮은 흰색·연회색 배경 판별
+    return minC >= 224 && maxC - minC <= 26;
+  };
+
+  const enqueue = (x, y) => {
+    const p = y * w + x;
+    if (!visited[p] && isBgLike(p)) {
+      visited[p] = 1;
+      queue[tail++] = p;
+    }
+  };
+
+  // 네 테두리에서 시작하는 flood-fill
+  for (let x = 0; x < w; x++) {
+    enqueue(x, 0);
+    enqueue(x, h - 1);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    enqueue(0, y);
+    enqueue(w - 1, y);
+  }
+
+  while (head < tail) {
+    const p = queue[head++];
+    removed[p] = 1;
+    data[p * 4 + 3] = 0;
+
+    const x = p % w;
+    const y = (p - x) / w;
+    if (x > 0) enqueue(x - 1, y);
+    if (x + 1 < w) enqueue(x + 1, y);
+    if (y > 0) enqueue(x, y - 1);
+    if (y + 1 < h) enqueue(x, y + 1);
+  }
+
+  // 외곽선 바로 옆의 연한 흰색 테두리(안티앨리어싱) 살짝 부드럽게 정리
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (removed[p]) continue;
+      if (removed[p - 1] || removed[p + 1] || removed[p - w] || removed[p + w]) {
+        const i = p * 4;
+        const minC = Math.min(data[i], data[i + 1], data[i + 2]);
+        if (minC >= 210 && data[i + 3] > 0) {
+          data[i + 3] = Math.round(data[i + 3] * 0.35);
+        }
+      }
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import { checkProfanity } from './profanity.js';
+import { compressStickerToDataUrl, sliceStickerSheetToDataUrls } from './firebase-service.js';
 
 /**
  * Firebase 연결 전에도 실제 UI·UX와 핵심 기능을 바로 체험해 볼 수 있는 예시 화면(데모) 모듈
@@ -31,12 +32,16 @@ export function launchDemoMode() {
   const min = 60 * 1000;
 
   const stickers = [
-    { id: 'st1', label: '최고야', dataUrl: makeStickerSvg('#eff6ff', '#1d4ed8', 'GOOD', '최고야!') },
-    { id: 'st2', label: '화이팅', dataUrl: makeStickerSvg('#fef3c7', '#b45309', 'GO!', '화이팅') },
-    { id: 'st3', label: '안녕', dataUrl: makeStickerSvg('#dcfce7', '#15803d', 'HI', '안녕~') },
-    { id: 'st4', label: '고마워', dataUrl: makeStickerSvg('#fce7f3', '#be185d', 'THX', '고마워') }
+    { id: 'st1', label: '최고야', setId: 'demo_set_1', setName: '기본 스티커', setOrder: 0, dataUrl: makeStickerSvg('#eff6ff', '#1d4ed8', 'GOOD', '최고야!') },
+    { id: 'st2', label: '화이팅', setId: 'demo_set_1', setName: '기본 스티커', setOrder: 1, dataUrl: makeStickerSvg('#fef3c7', '#b45309', 'GO!', '화이팅') },
+    { id: 'st3', label: '안녕', setId: 'demo_set_1', setName: '기본 스티커', setOrder: 2, dataUrl: makeStickerSvg('#dcfce7', '#15803d', 'HI', '안녕~') },
+    { id: 'st4', label: '고마워', setId: 'demo_set_1', setName: '기본 스티커', setOrder: 3, dataUrl: makeStickerSvg('#fce7f3', '#be185d', 'THX', '고마워') }
   ];
   const stickersMap = Object.fromEntries(stickers.map((s) => [s.id, s]));
+  let activeStickerSetId = 'demo_set_1';
+  let demoSheetFile = null;
+  let demoSheetCells = [];
+  let demoPendingSingleUrl = '';
 
   const sampleStudents = [
     '김민수', '이서연', '박지훈', '최수아', '정우진', '강하은',
@@ -228,6 +233,8 @@ export function launchDemoMode() {
 
     $('header-user-badge').textContent = isTeacher ? '선생님' : demo.student.name;
     $('btn-open-admin').classList.toggle('hidden', !isTeacher);
+    $('group-teacher-bar').classList.toggle('hidden', !isTeacher);
+    $('dm-teacher-bar').classList.toggle('hidden', !isTeacher);
     $('notices-teacher-bar').classList.toggle('hidden', !isTeacher);
     $('tab-dm-label').textContent = isTeacher ? '1:1 대화' : '선생님 1:1';
 
@@ -254,6 +261,10 @@ export function launchDemoMode() {
 
   function renderMessages(room, list, containerId) {
     const wrap = $(containerId);
+    if (!list || list.length === 0) {
+      wrap.innerHTML = `<div class="chat-empty">${room === 'group' ? '아직 대화가 없어요.<br>우리 반 친구들과 반갑게 인사해 보세요.' : '선생님과 둘만 볼 수 있는 대화방이에요.<br>궁금한 점이나 하고 싶은 말을 편하게 남겨보세요.'}</div>`;
+      return;
+    }
     const colors = [
       ['#e0f2fe', '#0369a1'], ['#dcfce7', '#15803d'], ['#fef3c7', '#b45309'], ['#fce7f3', '#be185d']
     ];
@@ -438,6 +449,30 @@ export function launchDemoMode() {
     });
   }
 
+  function groupDemoStickers() {
+    const setMap = new Map();
+    const singles = [];
+    for (const s of stickers) {
+      if (s.setId) {
+        if (!setMap.has(s.setId)) {
+          setMap.set(s.setId, { id: s.setId, name: s.setName || '이모티콘 세트', isSet: true, items: [] });
+        }
+        setMap.get(s.setId).items.push(s);
+      } else {
+        singles.push(s);
+      }
+    }
+    const groups = [];
+    for (const g of setMap.values()) {
+      g.items.sort((a, b) => (a.setOrder ?? 0) - (b.setOrder ?? 0));
+      groups.push(g);
+    }
+    if (singles.length > 0) {
+      groups.push({ id: '__single__', name: '개별 이모티콘', isSet: false, items: singles });
+    }
+    return groups;
+  }
+
   function renderAdminDemo() {
     $('admin-student-count').textContent = String(sampleStudents.length);
     $('admin-student-list').innerHTML = sampleStudents
@@ -457,10 +492,70 @@ export function launchDemoMode() {
             <button type="button" class="mini-btn">채팅 제한</button>
           </div>
         </div>`).join('') + `<div class="help-text" style="text-align:center;padding:8px;">외 ${sampleStudents.length - 8}명 (예시 목록)</div>`;
+
     $('admin-sticker-count').textContent = String(stickers.length);
-    $('admin-sticker-grid').innerHTML = stickers
-      .map((s) => `<div class="admin-sticker-card"><img src="${s.dataUrl}" alt="${esc(s.label)}"><span>${esc(s.label)}</span></div>`)
-      .join('');
+    const groups = groupDemoStickers();
+    const grid = $('admin-sticker-grid');
+    if (groups.length === 0) {
+      grid.innerHTML = `<div class="help-text">아직 등록된 이모티콘이 없어요.</div>`;
+    } else {
+      grid.innerHTML = groups
+        .map(
+          (g) => `
+          <div class="admin-sticker-set-card">
+            <div class="admin-sticker-set-head">
+              <div class="admin-sticker-set-title">
+                <span>${esc(g.name)}</span>
+                <span class="admin-sticker-set-count">${g.items.length}개</span>
+              </div>
+              ${g.isSet ? `<button type="button" class="mini-btn danger" data-demo-del-set="${esc(g.id)}">세트 삭제</button>` : ''}
+            </div>
+            <div class="admin-sticker-set-grid">
+              ${g.items
+                .map(
+                  (s) => `
+                  <div class="admin-sticker-mini" title="${esc(s.label)}">
+                    <img src="${s.dataUrl}" alt="${esc(s.label)}">
+                    <button type="button" class="admin-sticker-mini-del" data-demo-del-st="${esc(s.id)}" aria-label="삭제">×</button>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+          </div>`
+        )
+        .join('');
+
+      grid.querySelectorAll('[data-demo-del-set]').forEach((b) => {
+        b.onclick = () => {
+          const sid = b.dataset.demoDelSet;
+          if (!confirm('이 이모티콘 세트를 모두 삭제할까요?')) return;
+          for (let i = stickers.length - 1; i >= 0; i--) {
+            if (stickers[i].setId === sid) {
+              delete stickersMap[stickers[i].id];
+              stickers.splice(i, 1);
+            }
+          }
+          renderAdminDemo();
+          renderAll();
+          showToast('이모티콘 세트를 삭제했어요.');
+        };
+      });
+
+      grid.querySelectorAll('[data-demo-del-st]').forEach((b) => {
+        b.onclick = () => {
+          const idx = stickers.findIndex((x) => x.id === b.dataset.demoDelSt);
+          if (idx >= 0) {
+            delete stickersMap[stickers[idx].id];
+            stickers.splice(idx, 1);
+          }
+          renderAdminDemo();
+          renderAll();
+          showToast('이모티콘을 삭제했어요.');
+        };
+      });
+    }
+
     $('custom-badword-chips').innerHTML = `<span class="word-chip">예시금칙어</span>`;
     $('custom-allowword-chips').innerHTML = `<span class="word-chip">시바견</span>`;
     $('admin-filter-logs').innerHTML = `<div class="help-text">차단 기록이 이곳에 표시됩니다.</div>`;
@@ -468,9 +563,42 @@ export function launchDemoMode() {
 
   function renderStickers(room) {
     const drawer = $(`${room}-sticker-drawer`);
-    drawer.innerHTML = stickers
-      .map((s) => `<button type="button" class="sticker-btn" data-st="${s.id}"><img src="${s.dataUrl}" alt="${esc(s.label)}"><span>${esc(s.label)}</span></button>`)
-      .join('');
+    const groups = groupDemoStickers();
+    if (groups.length === 0) {
+      drawer.innerHTML = `<div class="sticker-drawer-empty">아직 등록된 우리 반 이모티콘이 없어요.</div>`;
+      return;
+    }
+    if (!groups.some((g) => g.id === activeStickerSetId)) {
+      activeStickerSetId = groups[0].id;
+    }
+    const activeGroup = groups.find((g) => g.id === activeStickerSetId) || groups[0];
+
+    drawer.innerHTML = `
+      <div class="sticker-set-tabs" role="tablist">
+        ${groups
+          .map((g) => {
+            const thumb = g.items[0]?.dataUrl || '';
+            const active = g.id === activeGroup.id;
+            return `<button type="button" class="sticker-set-tab ${active ? 'active' : ''}" data-demo-set-tab="${esc(g.id)}">${thumb ? `<img src="${thumb}" alt="">` : ''}<span>${esc(g.name)}</span></button>`;
+          })
+          .join('')}
+      </div>
+      <div class="sticker-drawer-grid">
+        ${activeGroup.items
+          .map(
+            (s) =>
+              `<button type="button" class="sticker-btn" data-st="${esc(s.id)}" title="${esc(s.label)}"><img src="${s.dataUrl}" alt="${esc(s.label)}">${activeGroup.isSet ? '' : `<span>${esc(s.label)}</span>`}</button>`
+          )
+          .join('')}
+      </div>
+    `;
+
+    drawer.querySelectorAll('[data-demo-set-tab]').forEach((t) => {
+      t.onclick = () => {
+        activeStickerSetId = t.dataset.demoSetTab;
+        renderStickers(room);
+      };
+    });
     drawer.querySelectorAll('.sticker-btn').forEach((btn) => {
       btn.onclick = () => {
         sendDemoMessage(room, '', btn.dataset.st);
@@ -601,6 +729,169 @@ export function launchDemoMode() {
   };
   rebindForm('group');
   rebindForm('dm');
+
+  const cloneReplace = (id) => {
+    const el = $(id);
+    if (!el) return null;
+    const next = el.cloneNode(true);
+    el.replaceWith(next);
+    return next;
+  };
+
+  // 데모용 채팅 기록 초기화 버튼 연결 (교사 전용)
+  const resetGroupDemo = () => {
+    if (demo.role !== 'teacher') return;
+    if (!confirm('전체 대화방의 모든 채팅 기록을 초기화할까요?\n삭제한 대화는 복구할 수 없어요.')) return;
+    demo.groupMessages = [];
+    demo.groupReply = null;
+    $('group-reply-bar').classList.add('hidden');
+    renderAll();
+    showToast('전체 대화방 기록을 초기화했어요.');
+  };
+  cloneReplace('btn-reset-group-chat-bar')?.addEventListener('click', resetGroupDemo);
+  cloneReplace('btn-admin-reset-group-chat')?.addEventListener('click', resetGroupDemo);
+
+  cloneReplace('btn-reset-dm-chat-bar')?.addEventListener('click', () => {
+    if (demo.role !== 'teacher' || !demo.dmActiveStudent) return;
+    if (!confirm(`${demo.dmActiveStudent.name} 학생과의 1:1 대화 기록을 모두 초기화할까요?`)) return;
+    demo.dmMap[demo.dmActiveStudent.id] = [];
+    demo.unreadForTeacher[demo.dmActiveStudent.id] = false;
+    demo.dmReply = null;
+    $('dm-reply-bar').classList.add('hidden');
+    renderAll();
+    showToast(`${demo.dmActiveStudent.name} 학생과의 대화 기록을 초기화했어요.`);
+  });
+
+  cloneReplace('btn-admin-reset-all-dm')?.addEventListener('click', () => {
+    if (demo.role !== 'teacher') return;
+    if (!confirm('모든 학생과의 1:1 대화 기록을 전부 초기화할까요?')) return;
+    Object.keys(demo.dmMap).forEach((k) => { demo.dmMap[k] = []; });
+    Object.keys(demo.unreadForTeacher).forEach((k) => { demo.unreadForTeacher[k] = false; });
+    renderAll();
+    showToast('1:1 대화 기록을 모두 초기화했어요.');
+  });
+
+  // 데모용 4×3 이모티콘 세트 자르기 & 등록 연결
+  const renderDemoSheetPreview = () => {
+    const grid = $('sticker-sheet-grid');
+    const selectedCount = demoSheetCells.filter((c) => c.selected).length;
+    $('sticker-sheet-count-text').textContent = `${selectedCount}/12개 선택됨 (누르면 제외/포함)`;
+    const saveBtn = $('btn-save-sticker-set');
+    saveBtn.textContent = `${selectedCount}개 세트로 등록하기`;
+    saveBtn.disabled = selectedCount === 0;
+    grid.innerHTML = demoSheetCells
+      .map(
+        (c) => `
+        <button type="button" class="sheet-cell-btn ${c.selected ? '' : 'excluded'}" data-cell-idx="${c.index}">
+          <span class="sheet-cell-badge">${c.index + 1}</span>
+          <img src="${c.dataUrl}" alt="이모티콘 ${c.index + 1}">
+        </button>`
+      )
+      .join('');
+    grid.querySelectorAll('.sheet-cell-btn').forEach((b) => {
+      b.onclick = () => {
+        const cell = demoSheetCells.find((c) => c.index === Number(b.dataset.cellIdx));
+        if (!cell) return;
+        cell.selected = !cell.selected;
+        renderDemoSheetPreview();
+      };
+    });
+  };
+
+  const resliceDemoSheet = async () => {
+    if (!demoSheetFile) return;
+    const removeWhiteBg = Boolean($('opt-sticker-remove-bg')?.checked);
+    const insetPct = Number($('opt-sticker-inset')?.value || 0);
+    $('opt-sticker-inset-val').textContent = `${insetPct}%`;
+    try {
+      const prevSel = new Map(demoSheetCells.map((c) => [c.index, c.selected]));
+      const sliced = await sliceStickerSheetToDataUrls(demoSheetFile, {
+        cols: 4,
+        rows: 3,
+        size: 160,
+        removeWhiteBg,
+        insetRatio: insetPct / 100
+      });
+      demoSheetCells = sliced.map((c) => ({
+        ...c,
+        selected: prevSel.has(c.index) ? prevSel.get(c.index) : !c.isEmpty
+      }));
+      if (demoSheetCells.every((c) => !c.selected)) {
+        demoSheetCells.forEach((c) => { c.selected = true; });
+      }
+      renderDemoSheetPreview();
+      $('sticker-sheet-preview').classList.remove('hidden');
+    } catch {
+      showToast('4×3 이미지를 자르지 못했어요.');
+    }
+  };
+
+  cloneReplace('input-sticker-sheet-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    demoSheetFile = file;
+    await resliceDemoSheet();
+  });
+  cloneReplace('opt-sticker-remove-bg')?.addEventListener('change', resliceDemoSheet);
+  const demoInset = cloneReplace('opt-sticker-inset');
+  if (demoInset) {
+    demoInset.addEventListener('input', () => { $('opt-sticker-inset-val').textContent = `${demoInset.value}%`; });
+    demoInset.addEventListener('change', resliceDemoSheet);
+  }
+  cloneReplace('btn-clear-sticker-sheet')?.addEventListener('click', () => {
+    demoSheetFile = null;
+    demoSheetCells = [];
+    $('sticker-sheet-grid').innerHTML = '';
+    $('sticker-sheet-preview').classList.add('hidden');
+  });
+  cloneReplace('btn-save-sticker-set')?.addEventListener('click', () => {
+    const chosen = demoSheetCells.filter((c) => c.selected);
+    if (chosen.length === 0) return;
+    const setId = `demo_set_${Date.now()}`;
+    const setName = $('input-sticker-set-name').value.trim() || `새 이모티콘 세트`;
+    chosen.forEach((c, idx) => {
+      const item = {
+        id: `st_${Date.now()}_${idx}`,
+        label: `${setName} ${idx + 1}`,
+        dataUrl: c.dataUrl,
+        setId,
+        setName,
+        setOrder: idx
+      };
+      stickers.push(item);
+      stickersMap[item.id] = item;
+    });
+    activeStickerSetId = setId;
+    $('input-sticker-set-name').value = '';
+    demoSheetFile = null;
+    demoSheetCells = [];
+    $('sticker-sheet-grid').innerHTML = '';
+    $('sticker-sheet-preview').classList.add('hidden');
+    renderAdminDemo();
+    showToast(`'${setName}' 이모티콘 ${chosen.length}개를 세트로 등록했어요!`);
+  });
+
+  cloneReplace('input-sticker-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    demoPendingSingleUrl = await compressStickerToDataUrl(file, 160);
+    $('sticker-preview-img').src = demoPendingSingleUrl;
+    $('sticker-upload-preview').classList.remove('hidden');
+  });
+  cloneReplace('btn-save-sticker')?.addEventListener('click', () => {
+    if (!demoPendingSingleUrl) return;
+    const label = $('input-sticker-label').value.trim() || `이모티콘 ${stickers.length + 1}`;
+    const item = { id: `st_${Date.now()}`, label, dataUrl: demoPendingSingleUrl };
+    stickers.push(item);
+    stickersMap[item.id] = item;
+    demoPendingSingleUrl = '';
+    $('input-sticker-label').value = '';
+    $('sticker-upload-preview').classList.add('hidden');
+    renderAdminDemo();
+    showToast('이모티콘을 등록했어요!');
+  });
 
   $('demo-as-student').onclick = () => setRole('student');
   $('demo-as-teacher').onclick = () => setRole('teacher');
